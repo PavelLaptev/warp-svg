@@ -29,7 +29,7 @@
   <meta property="og:title" content="Warp SVG online">
   <meta property="og:image"
     content="https://raw.githubusercontent.com/PavelLaptev/warp-svg/master/dist/images/web-preview.jpg">
-  <meta property="og:url" content="https://pavellaptev.github.io/warp-svg">
+  <meta property="og:url" content="https://pavellaptev.me/warp-svg/">
   <meta property="og:description" content="Warp and distort SVG online">
 </head>
 
@@ -68,10 +68,13 @@
             <p>Drag'n'Drop to upload your SVG File</p>
           </li>
           <li>
-            <p>Hold 'Space' and pan to move around the canvas</p>
+            <p>Drag the points to warp. Hold Shift to move in a straight line</p>
           </li>
           <li>
-            <p>Scroll to zoom</p>
+            <p>Drag the empty canvas or scroll to pan. Hold Space to pan from anywhere</p>
+          </li>
+          <li>
+            <p>Pinch or Ctrl/&#8984; + scroll to zoom. Press 0 to fit the drawing in view</p>
           </li>
         </ul>
         <hr />
@@ -104,13 +107,13 @@
         <div class="close-btn"></div>
         <h3>Settings:</h3>
         <div class="range-selector">
-          <label for="mesh-complexity">Mesh complexity</label>
-          <input id="mesh-complexity" type="range" min="1" max="7" step="1" value="3" />
+          <label for="mesh-complexity">Grid <span id="mesh-complexity-value" class="value"></span></label>
+          <input id="mesh-complexity" type="range" min="1" max="5" step="1" value="2" />
         </div>
         <div class="range-selector">
-          <label for="interpolation-complexity">Smoothness <span style="opacity: 0.5;">(Interpolation)</span>
-          </label>
-          <input id="interpolation-complexity" type="range" min="0" max="400" step="100" value="50" />
+          <label for="interpolation-complexity">Smoothness <span id="interpolation-complexity-value" class="value"></span></label>
+          <input id="interpolation-complexity" type="range" min="0" max="4" step="1" value="1" />
+          <p id="interpolation-warning" class="warning" hidden>High smoothness can slow down big drawings</p>
         </div>
         <div class="checkbox-block">
           <input id="show-original-box-btn" type="checkbox" />
@@ -127,13 +130,17 @@
               d="M9 3C7.13616 3 5.57006 4.27477 5.12602 6L2 6V8H5.12602C5.57006 9.72523 7.13616 11 9 11C10.8638 11 12.4299 9.72523 12.874 8H22V6L12.874 6C12.4299 4.27477 10.8638 3 9 3ZM7 7C7 8.10457 7.89543 9 9 9C10.1046 9 11 8.10457 11 7C11 5.89543 10.1046 5 9 5C7.89543 5 7 5.89543 7 7Z M11.126 18H2V16H11.126C11.5701 14.2748 13.1362 13 15 13C16.8638 13 18.4299 14.2748 18.874 16H22V18H18.874C18.4299 19.7252 16.8638 21 15 21C13.1362 21 11.5701 19.7252 11.126 18ZM15 19C13.8954 19 13 18.1046 13 17C13 15.8954 13.8954 15 15 15C16.1046 15 17 15.8954 17 17C17 18.1046 16.1046 19 15 19Z" />
           </svg>
         </button>
-        <button id="load-svg-btn" type="file" multiple="false" accept="image/svg" class="secondary-btn">
+        <button id="load-svg-btn" class="secondary-btn">
           Load SVG
         </button>
-        <input id="load-svg-input" type="file" value="upload" />
+        <input id="load-svg-input" type="file" accept=".svg,image/svg+xml" />
+        <button id="reset-btn" class="secondary-btn" title="Put the points back where they started" disabled>
+          Reset
+        </button>
         <button id="save-result-btn" class="primary-btn">
           Save Result
         </button>
+        <span id="version" class="version"></span>
       </div>
     </div>
 
@@ -141,6 +148,8 @@
       <div id="svg-container" style="width: 500px; height: 500px;">
         <svg id="svg-control">
           <path id="control-path" />
+          <path id="mesh-lines" />
+          <g id="control-points"></g>
         </svg>
         <svg id="svg-element"></svg>
       </div>
@@ -148,15 +157,6 @@
 
   </div>
 
-  <!-- Global site tag (gtag.js) - Google Analytics -->
-  <script async src="https://www.googletagmanager.com/gtag/js?id=UA-132685793-3"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag() { dataLayer.push(arguments); }
-    gtag('js', new Date());
-
-    gtag('config', 'UA-132685793-3');
-  </script>
 </body>
 
 </html>

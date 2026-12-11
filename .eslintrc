@@ -1,30 +1,33 @@
 {
-  "extends": "airbnb",
+  "root": true,
+  "extends": "airbnb-base",
+  "parserOptions": {
+    "ecmaVersion": 2022,
+    "sourceType": "module"
+  },
   "env": {
-    "node": true,
-    "jasmine": true,
-    "jquery": true
+    "browser": true,
+    "es2022": true
+  },
+  "globals": {
+    "__VERSION__": "readonly"
   },
   "rules": {
     "no-use-before-define": 0,
-    "func-names": 0,
-    "prefer-arrow-callback": 0,
-    "no-var": 0,
+    "no-plusplus": 0,
+    "no-param-reassign": 0,
     "max-len": 0,
-    "guard-for-in": 0,
-    "object-shorthand": 0,
-    "no-restricted-syntax": 0,
-    "prefer-template": 0,
-    "import/no-amd": 0,
-    "space-before-function-paren": 0,
-    "jsx-a11y/href-no-hash": "off",
-    "jsx-a11y/anchor-is-valid": ["warn", { "aspects": ["invalidHref"] }],
-    "import/no-unresolved": 0,
-    "import/extensions": 0
+    "no-console": 0,
+    "prefer-destructuring": ["error", { "AssignmentExpression": { "array": false, "object": false } }],
+    "no-irregular-whitespace": ["error", { "skipTemplates": true }],
+    "import/extensions": 0,
+    "import/prefer-default-export": 0
   },
-  "globals": {
-    "browser": false,
-    "window": true,
-    "document": true
-  }
+  "overrides": [
+    {
+      "files": ["scripts/**"],
+      "env": { "node": true, "browser": false },
+      "rules": { "import/no-extraneous-dependencies": 0, "no-console": 0 }
+    }
+  ]
 }

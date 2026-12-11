@@ -1,48 +1,49 @@
-const dropZone = (callback) => {
+// Opens SVG files dropped on the page or picked with the Load SVG button,
+// and calls onFile(text, fileName).
+const dropZone = (onFile) => {
   const loadBtn = document.getElementById('load-svg-btn');
   const loadInput = document.getElementById('load-svg-input');
+  const preview = document.querySelector('.dropzone-preview');
 
-  const toggleDropZone = (e, hideZonePreview) => {
-    e.stopPropagation();
+  const open = (file) => {
+    if (!file) return;
+    file.text().then((text) => onFile(text, file.name));
+  };
+
+  // dragenter and dragleave also fire when moving between child elements,
+  // so count them instead of toggling, which made the overlay flicker.
+  let depth = 0;
+  const hasFiles = (e) => Array.from(e.dataTransfer?.types || []).includes('Files');
+  const hidePreview = () => {
+    depth = 0;
+    preview.classList.remove('show');
+  };
+
+  window.addEventListener('dragenter', (e) => {
+    if (!hasFiles(e)) return;
     e.preventDefault();
-    dropZonePreview.classList.toggle('show');
-    // hideZonePreview(dropZonePreview);
-    typeof hideZonePreview === 'function' && hideZonePreview(dropZonePreview);
-  };
-
-  const dropEvent = (e, file, hideZonePreview) => {
-    toggleDropZone(e, hideZonePreview);
-
-    const fileReader = new FileReader();
-    fileReader.readAsText(file);
-
-    // console.log(e.type);
-    fileReader.onload = () => {
-      try {
-        callback(fileReader.result);
-      } catch (err) {
-        console.error(err);
-      }
-    };
-  };
-
-  const dropZonePreview = document.getElementsByClassName(
-    'dropzone-preview',
-  )[0];
-
-  const clickOnLoadInput = () => {
-    loadInput.click();
-  };
-
-  window.addEventListener('dragenter', toggleDropZone);
-  window.addEventListener('dragleave', toggleDropZone);
+    depth += 1;
+    preview.classList.add('show');
+  });
+  window.addEventListener('dragleave', (e) => {
+    if (!hasFiles(e)) return;
+    depth = Math.max(0, depth - 1);
+    if (depth === 0) preview.classList.remove('show');
+  });
   window.addEventListener('dragover', (e) => e.preventDefault());
   window.addEventListener('dragstart', (e) => e.preventDefault());
-  window.addEventListener('drageend', (e) => e.preventDefault());
-  window.addEventListener('drop', (e) => dropEvent(e, e.dataTransfer.files[0]));
+  window.addEventListener('drop', (e) => {
+    e.preventDefault();
+    hidePreview();
+    open(e.dataTransfer.files[0]);
+  });
 
-  loadBtn.addEventListener('click', clickOnLoadInput);
-  loadInput.addEventListener('change', (e) => dropEvent(e, e.target.files[0], (zone) => { zone.classList.toggle('show'); }));
+  loadBtn.addEventListener('click', () => loadInput.click());
+  loadInput.addEventListener('change', () => {
+    open(loadInput.files[0]);
+    // Lets the same file be picked again.
+    loadInput.value = '';
+  });
 };
 
 export default dropZone;

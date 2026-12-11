@@ -4,12 +4,12 @@ const toggleControls = () => {
   const showSettingsBtn = document.getElementById('show-settings');
   const settingsBlock = document.getElementById('settings-block');
 
-  showInfoBtn.addEventListener('click', (e) => {
+  showInfoBtn.addEventListener('click', () => {
     showInfoBtn.classList.toggle('active');
     infoBlock.classList.toggle('hide');
   });
 
-  showSettingsBtn.addEventListener('click', (e) => {
+  showSettingsBtn.addEventListener('click', () => {
     showSettingsBtn.classList.toggle('active');
     settingsBlock.classList.toggle('hide');
   });

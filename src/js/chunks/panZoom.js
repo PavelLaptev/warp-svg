@@ -18,13 +18,19 @@ const KEY_ZOOM_STEP = 1.25;
 const MIN_SCALE = 0.05;
 const MAX_SCALE = 40;
 // Space kept around the drawing when it's fitted into view.
-const FIT_MARGIN = 80;
+const FIT_MARGIN = 56;
 
 // Controls that should keep their own pointer and wheel behaviour.
 const UI_SELECTOR = '[data-no-pan], .actions, .switcher, .version';
 
 const createPanZoom = ({
-  wrapper, content, canPanAt = () => true, onChange = () => {},
+  wrapper,
+  content,
+  canPanAt = () => true,
+  onChange = () => {},
+  // Space covered by panels along each edge, in pixels, so fitting centres
+  // the drawing in the part of the canvas that's still visible.
+  getInsets = () => ({}),
 }) => {
   // The latest view lives here so every event builds on the previous one;
   // the page is updated at most once per frame.
@@ -66,18 +72,21 @@ const createPanZoom = ({
     });
   };
 
-  // Centres a drawing of this size. Big drawings shrink to fit; small ones
-  // grow to a comfortable size.
+  // Centres a drawing of this size in the visible canvas. Big drawings
+  // shrink to fit; small ones grow to a comfortable size.
   const fit = (width, height) => {
     fitted = [width, height];
     const box = wrapper.getBoundingClientRect();
+    const {
+      top = 0, right = 0, bottom = 0, left = 0,
+    } = getInsets();
     const fitScale = Math.min(
-      (box.width - FIT_MARGIN * 2) / width,
-      (box.height - FIT_MARGIN * 2) / height,
+      (box.width - left - right - FIT_MARGIN * 2) / width,
+      (box.height - top - bottom - FIT_MARGIN * 2) / height,
     );
     const comfortable = Math.max(1, 400 / Math.max(width, height));
     const scale = clampScale(Math.max(0.1, Math.min(fitScale, comfortable)));
-    update(() => ({ x: 0, y: 0, scale }));
+    update(() => ({ x: (left - right) / 2, y: (top - bottom) / 2, scale }));
   };
 
   // WHEEL. Not passive, so pinching doesn't zoom the whole page.

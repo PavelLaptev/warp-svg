@@ -34,8 +34,12 @@ const SMOOTHNESS = [
 
 // Control points sit this far outside the drawing, in screen pixels.
 const CONTROL_BUFFER = 10;
-// Control point radius, in screen pixels at any zoom.
-const POINT_RADIUS = 6;
+// A control point, drawn in screen pixels around its centre: an octagon
+// with a cross, as in the Warp It Figma plugin, and a bigger invisible
+// circle that's easier to grab.
+const HANDLE_HIT_RADIUS = 12;
+const HANDLE_OCTAGON = 'M-7 2.9V-2.9L-2.9 -7H2.9L7 -2.9V2.9L2.9 7H-2.9Z';
+const HANDLE_CROSS = 'M-3 -3L3 3M3 -3L-3 3';
 
 /// /////////////////////////////////////////////////////////////////
 /// ////////////////////////// ELEMENTS /////////////////////////////
@@ -85,15 +89,23 @@ const unitsPerPixel = () => Math.max(
 /// /////////////////////////// DRAWING /////////////////////////////
 /// /////////////////////////////////////////////////////////////////
 
+// SVG units per screen pixel at the current zoom.
+let handleScale = 1;
+
+const positionHandles = () => {
+  Array.from(controlPoints.children).forEach((handle, i) => {
+    const [x, y] = mesh.points[i];
+    handle.setAttribute('transform', `translate(${x} ${y}) scale(${handleScale})`);
+  });
+};
+
 // Keeps control points and lines the same size on screen at any zoom.
 const updateHandleSizes = () => {
   const matrix = svgControl.getScreenCTM();
   if (!matrix || !matrix.a) return;
-  const unitsPerScreenPixel = 1 / matrix.a;
-  svgControl.style.setProperty('--line-width', `${unitsPerScreenPixel}px`);
-  controlPoints.querySelectorAll('circle').forEach((circle) => {
-    circle.setAttribute('r', POINT_RADIUS * unitsPerScreenPixel);
-  });
+  handleScale = 1 / matrix.a;
+  svgControl.style.setProperty('--line-width', `${handleScale}px`);
+  if (mesh) positionHandles();
 };
 
 const redraw = () => {
@@ -102,10 +114,7 @@ const redraw = () => {
   const paths = meshPaths(mesh);
   controlPath.setAttribute('d', paths.outline);
   meshLines.setAttribute('d', paths.inner);
-  controlPoints.querySelectorAll('circle').forEach((circle, i) => {
-    circle.setAttribute('cx', mesh.points[i][0]);
-    circle.setAttribute('cy', mesh.points[i][1]);
-  });
+  positionHandles();
 };
 
 // Drag events can fire faster than the screen refreshes, so warp at most
@@ -127,32 +136,43 @@ const setWarped = (warped) => {
 const toSVGPoint = (e) => new DOMPoint(e.clientX, e.clientY)
   .matrixTransform(svgControl.getScreenCTM().inverse());
 
+const svgChild = (parent, tag, attributes) => {
+  const child = document.createElementNS(SVG_NS, tag);
+  Object.entries(attributes).forEach(([name, value]) => child.setAttribute(name, value));
+  parent.appendChild(child);
+  return child;
+};
+
 const createControlPoints = () => {
   controlPoints.replaceChildren();
   mesh.points.forEach((point, i) => {
-    const circle = document.createElementNS(SVG_NS, 'circle');
-    circle.setAttribute('class', 'control-point');
-    circle.setAttribute('data-no-pan', '');
-    circle.dataset.index = i;
-    controlPoints.appendChild(circle);
+    const handle = svgChild(controlPoints, 'g', {
+      class: 'control-point',
+      'data-no-pan': '',
+      'data-index': i,
+    });
+    svgChild(handle, 'circle', { class: 'control-point-hit', r: HANDLE_HIT_RADIUS });
+    svgChild(handle, 'path', { class: 'control-point-thumb', d: HANDLE_OCTAGON });
+    svgChild(handle, 'path', { class: 'control-point-cross', d: HANDLE_CROSS });
   });
   updateHandleSizes();
 };
 
 controlPoints.addEventListener('pointerdown', (e) => {
-  const circle = e.target.closest('.control-point');
-  if (!circle || e.button !== 0) return;
+  const handle = e.target.closest('.control-point');
+  if (!handle || e.button !== 0) return;
   e.preventDefault();
 
-  const index = Number(circle.dataset.index);
+  const index = Number(handle.dataset.index);
   const start = toSVGPoint(e);
   const [startX, startY] = mesh.points[index];
   try {
-    circle.setPointerCapture(e.pointerId);
+    handle.setPointerCapture(e.pointerId);
   } catch (err) {
     // The pointer is already gone; the drag just ends early.
   }
-  circle.classList.add('dragging');
+  handle.classList.add('dragging');
+  svgControl.classList.add('dragging');
 
   const move = (event) => {
     const point = toSVGPoint(event);
@@ -169,15 +189,16 @@ controlPoints.addEventListener('pointerdown', (e) => {
   };
 
   const end = () => {
-    circle.classList.remove('dragging');
-    circle.removeEventListener('pointermove', move);
-    circle.removeEventListener('pointerup', end);
-    circle.removeEventListener('pointercancel', end);
+    handle.classList.remove('dragging');
+    svgControl.classList.remove('dragging');
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', end);
+    handle.removeEventListener('pointercancel', end);
   };
 
-  circle.addEventListener('pointermove', move);
-  circle.addEventListener('pointerup', end);
-  circle.addEventListener('pointercancel', end);
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
 });
 
 /// /////////////////////////////////////////////////////////////////
@@ -290,11 +311,24 @@ const isOutsideShape = (clientX, clientY) => {
   return !controlPath.isPointInFill(point);
 };
 
+// With a panel open, the left column is covered; otherwise just the
+// toolbar along the bottom.
+const actionsPanel = document.querySelector('.actions');
+const panelInsets = () => {
+  const box = app.getBoundingClientRect();
+  const panel = actionsPanel.getBoundingClientRect();
+  if (actionsPanel.querySelector('.content-block:not(.hide)')) {
+    return { left: panel.right - box.left };
+  }
+  return { bottom: box.bottom - panel.top };
+};
+
 const panZoom = createPanZoom({
   wrapper: app,
   content: scaleWrap,
   canPanAt: isOutsideShape,
   onChange: updateHandleSizes,
+  getInsets: panelInsets,
 });
 
 /// /////////////////////////////////////////////////////////////////

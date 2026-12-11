@@ -2,6 +2,8 @@ import Warp from 'warpjs';
 
 import dropZone from './chunks/dropzone';
 import parseSVG from './chunks/parseSVG';
+import shapesToPaths from './chunks/shapesToPaths';
+import { closedSubpaths, keepClosedPaths } from './chunks/keepClosedPaths';
 import createPanZoom from './chunks/panZoom';
 import saveResult from './chunks/saveResults';
 import toggleControls from './chunks/toggleControls';
@@ -218,7 +220,10 @@ const buildWarp = (points = null) => {
   const scale = unitsPerPixel();
   const { viewBox: vb } = source;
 
+  shapesToPaths(svgElement);
+  const closed = closedSubpaths(svgElement);
   warp = new Warp(svgElement);
+  keepClosedPaths(warp, closed);
   warp.interpolate(smoothness().segment * scale);
 
   mesh = createMesh(vb.x, vb.y, vb.width, vb.height, complexity(), CONTROL_BUFFER * scale);

@@ -1,305 +1,386 @@
-/* eslint-disable quotes */
-import "../scss/styles.scss";
-import Warp from "warpjs";
-import gsap from "gsap";
-import Draggable from "gsap/Draggable";
+import Warp from 'warpjs';
 
-import dropZone from "./chunks/dropzone";
-import generateMeshPoints from "./chunks/generateMeshPoints";
-import saveResult from "./chunks/saveResults";
-import moveCanvas from "./chunks/moveCanvas";
-import toggleControls from "./chunks/toggleControls";
-import changeTheme from "./chunks/changeTheme";
-import iterpritateSmoothness from "./chunks/iterpritateSmoothness";
-import loader from "./chunks/loader";
+import dropZone from './chunks/dropzone';
+import parseSVG from './chunks/parseSVG';
+import shapesToPaths from './chunks/shapesToPaths';
+import { closedSubpaths, keepClosedPaths } from './chunks/keepClosedPaths';
+import createPanZoom from './chunks/panZoom';
+import saveResult from './chunks/saveResults';
+import toggleControls from './chunks/toggleControls';
+import changeTheme from './chunks/changeTheme';
+import loader from './chunks/loader';
+import {
+  createMesh, restingPoints, bindMesh, applyMesh, meshPaths,
+} from './chunks/meshWarp';
 
-import { testSVG } from "./chunks/svg-test-string";
+import { testSVG } from './chunks/svg-test-string';
 
-/// /////////////////////////////////////////////////////////////////
-/// /////////// Register GSAP Draggable and Loader //////////////////
-/// /////////////////////////////////////////////////////////////////
-loader();
-gsap.registerPlugin(Draggable);
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /// /////////////////////////////////////////////////////////////////
-/// ///////////////////// Initial Variables /////////////////////////
+/// ////////////////////////// SETTINGS /////////////////////////////
 /// /////////////////////////////////////////////////////////////////
-let svgString = testSVG;
-let zoom = 1;
-const draggableControlPonts = [];
 
-const app = document.getElementById("app");
-const svgContainer = document.getElementById("svg-container");
-const svgElement = document.getElementById("svg-element");
-const svgControl = document.getElementById("svg-control");
-const zoomElement = document.getElementById("scale-wrap");
+// Smoothness slider positions -> longest straight segment warp.js leaves
+// before splitting it, in screen pixels. Shorter segments bend more
+// smoothly but take longer to warp.
+const SMOOTHNESS = [
+  { segment: 400, name: 'Lowest' },
+  { segment: 200, name: 'Low' },
+  { segment: 80, name: 'Medium' },
+  { segment: 30, name: 'High' },
+  { segment: 10, name: 'Highest' },
+];
+
+// Control points sit this far outside the drawing, in screen pixels.
+const CONTROL_BUFFER = 10;
+// A control point, drawn in screen pixels around its centre: an octagon
+// with a cross, as in the Warp It Figma plugin, and a bigger invisible
+// circle that's easier to grab.
+const HANDLE_HIT_RADIUS = 12;
+const HANDLE_OCTAGON = 'M-7 2.9V-2.9L-2.9 -7H2.9L7 -2.9V2.9L2.9 7H-2.9Z';
+const HANDLE_CROSS = 'M-3 -3L3 3M3 -3L-3 3';
+
+/// /////////////////////////////////////////////////////////////////
+/// ////////////////////////// ELEMENTS /////////////////////////////
+/// /////////////////////////////////////////////////////////////////
+
+const app = document.getElementById('app');
+const scaleWrap = document.getElementById('scale-wrap');
+const svgContainer = document.getElementById('svg-container');
+const svgElement = document.getElementById('svg-element');
+const svgControl = document.getElementById('svg-control');
+const controlPath = document.getElementById('control-path');
+const meshLines = document.getElementById('mesh-lines');
+const controlPoints = document.getElementById('control-points');
 
 const actions = {
-  meshComplexity: document.getElementById("mesh-complexity"),
-  meshInterpolation: document.getElementById("interpolation-complexity"),
-  showOriginalBox: document.getElementById("show-original-box-btn"),
+  meshComplexity: document.getElementById('mesh-complexity'),
+  meshComplexityValue: document.getElementById('mesh-complexity-value'),
+  meshInterpolation: document.getElementById('interpolation-complexity'),
+  meshInterpolationValue: document.getElementById('interpolation-complexity-value'),
+  interpolationWarning: document.getElementById('interpolation-warning'),
+  showOriginalBox: document.getElementById('show-original-box-btn'),
+  reset: document.getElementById('reset-btn'),
+  save: document.getElementById('save-result-btn'),
+  version: document.getElementById('version'),
 };
 
-let width = svgContainer.clientWidth;
-let height = svgContainer.clientHeight;
-let complexityLevel = actions.meshComplexity.value;
-let interpolationLevel = iterpritateSmoothness(actions.meshInterpolation.value);
+/// /////////////////////////////////////////////////////////////////
+/// //////////////////////////// STATE //////////////////////////////
+/// /////////////////////////////////////////////////////////////////
+
+let source = null; // { text, name, root, viewBox, width, height }
+let warp = null;
+let mesh = null;
+let isWarped = false;
+let frame = null;
+
+const complexity = () => Number(actions.meshComplexity.value);
+const smoothness = () => SMOOTHNESS[Number(actions.meshInterpolation.value)];
+
+// SVG units per screen pixel at 100% zoom.
+const unitsPerPixel = () => Math.max(
+  source.viewBox.width / source.width,
+  source.viewBox.height / source.height,
+);
 
 /// /////////////////////////////////////////////////////////////////
-/// ///////////////////// Parse SVG String //////////////////////////
+/// /////////////////////////// DRAWING /////////////////////////////
 /// /////////////////////////////////////////////////////////////////
-function parseSVGString(svgString) {
-  const svgDOM = new DOMParser()
-    .parseFromString(svgString, "image/svg+xml")
-    .getElementsByTagName("svg")[0];
 
-  const parsedSVGWidth = svgDOM.attributes.width
-    ? Number(svgDOM.attributes.width.value.replace(/^.*?(\d+).*/, "$1"))
-    : 500;
-  const parsedSVGheight = svgDOM.attributes.height
-    ? Number(svgDOM.attributes.height.value.replace(/^.*?(\d+).*/, "$1"))
-    : 500;
+// SVG units per screen pixel at the current zoom.
+let handleScale = 1;
 
-  height = Math.round(parsedSVGheight);
-  width = Math.round(parsedSVGWidth);
-  svgContainer.style.height = `${Math.round(height)}px`;
-  svgContainer.style.width = `${Math.round(width)}px`;
-
-  svgDOM.attributes.viewBox
-    ? svgElement.setAttribute("viewBox", svgDOM.attributes.viewBox.value)
-    : false;
-  svgDOM.attributes.fill
-    ? svgElement.setAttribute("fill", svgDOM.attributes.fill.value)
-    : svgElement.setAttribute("fill", "inherit");
-
-  svgElement.setAttribute("preserveAspectRatio", "xMidYMin meet");
-  svgElement.innerHTML = svgDOM.innerHTML.toString();
-}
-
-/// /////////////////////////////////////////////////////////////////
-/// ///////////////////// Initial function //////////////////////////
-/// /////////////////////////////////////////////////////////////////
-function init(firstInit = false) {
-  const controlPath = document.getElementById("control-path");
-  parseSVGString(svgString);
-  zoomElement.style.transform = "scale(1)";
-  zoom = 1;
-
-  // Need to interpolate first, so angles remain sharp
-  const warp = new Warp(svgElement);
-  warp.interpolate(interpolationLevel);
-
-  // Start with a rectangle, then distort it later
-  let controlPoints = generateMeshPoints(
-    width,
-    height,
-    Number(complexityLevel)
-  );
-
-  // Compute weights from control points
-  warp.transform(function (v0, V = controlPoints) {
-    const A = [];
-    const W = [];
-    const L = [];
-
-    // Find angles
-    for (let i = 0; i < V.length; i++) {
-      const j = (i + 1) % V.length;
-
-      const vi = V[i];
-      const vj = V[j];
-
-      const r0i = Math.sqrt((v0[0] - vi[0]) ** 2 + (v0[1] - vi[1]) ** 2);
-      const r0j = Math.sqrt((v0[0] - vj[0]) ** 2 + (v0[1] - vj[1]) ** 2);
-      const rij = Math.sqrt((vi[0] - vj[0]) ** 2 + (vi[1] - vj[1]) ** 2);
-
-      const dn = 2 * r0i * r0j;
-      const r = (r0i ** 2 + r0j ** 2 - rij ** 2) / dn;
-
-      A[i] = isNaN(r) ? 0 : Math.acos(Math.max(-1, Math.min(r, 1)));
-    }
-
-    // Find weights
-    for (let j = 0; j < V.length; j++) {
-      const i = (j > 0 ? j : V.length) - 1;
-
-      // const vi = V[i];
-      const vj = V[j];
-
-      const r = Math.sqrt((vj[0] - v0[0]) ** 2 + (vj[1] - v0[1]) ** 2);
-
-      W[j] = (Math.tan(A[i] / 2) + Math.tan(A[j] / 2)) / r;
-    }
-
-    // Normalise weights
-    const Ws = W.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < V.length; i++) {
-      L[i] = W[i] / Ws;
-    }
-
-    // Save weights to the point for use when transforming
-    return [...v0, ...L];
+const positionHandles = () => {
+  Array.from(controlPoints.children).forEach((handle, i) => {
+    const [x, y] = mesh.points[i];
+    handle.setAttribute('transform', `translate(${x} ${y}) scale(${handleScale})`);
   });
-
-  // Warp function
-  function reposition([x, y, ...W], V = controlPoints) {
-    let nx = 0;
-    let ny = 0;
-
-    // Recreate the points using mean value coordinates
-    for (let i = 0; i < V.length; i++) {
-      nx += W[i] * V[i][0];
-      ny += W[i] * V[i][1];
-    }
-
-    return [nx, ny, ...W];
-  }
-
-  // Draw control shape
-  function drawControlShape(element = controlPath, V = controlPoints) {
-    const path = [`M${V[0][0]} ${V[0][1]}`];
-
-    for (let i = 1; i < V.length; i++) {
-      path.push(`L${V[i][0]} ${V[i][1]}`);
-    }
-
-    path.push("Z");
-    element.setAttribute("d", path.join(""));
-  }
-
-  // Draw control point
-  function drawPoint(element, pos = { x: 0, y: 0 }, index) {
-    const point = document.createElementNS(
-      "http://www.w3.org/2000/svg",
-      "circle"
-    );
-    point.setAttributeNS(null, "class", "control-point");
-    point.setAttributeNS(null, "cx", pos.x);
-    point.setAttributeNS(null, "cy", pos.y);
-    point.setAttributeNS(null, "r", 6);
-    element.appendChild(point);
-
-    draggableControlPonts.push(point);
-
-    Draggable.create(point, {
-      type: "x,y",
-      onDrag: function () {
-        const relativeX =
-          (this.pointerX - svgControl.getBoundingClientRect().left) / zoom;
-        const relativeY =
-          (this.pointerY - svgControl.getBoundingClientRect().top) / zoom;
-
-        controlPoints[index] = [relativeX, relativeY];
-        drawControlShape();
-        warp.transform(reposition);
-      },
-    });
-  }
-
-  // Place control points
-  function drawControlPoints(element = svgControl, V = controlPoints) {
-    V.map((i, index) => {
-      drawPoint(element, { x: i[0], y: i[1] }, index);
-      return null;
-    });
-  }
-
-  // if this is the first launch
-  if (firstInit) {
-    controlPoints = [
-      [-70, -5],
-      [-2, 136],
-      [-90, 200],
-      [20, 380],
-      [150, 260],
-      [400, 400],
-      [490, 250],
-      [400, 90],
-      [260, 6],
-      [470, 80],
-      [360, -40],
-      [80, -90],
-    ];
-  }
-  drawControlShape();
-  drawControlPoints();
-  warp.transform(reposition);
-}
-
-/// //////
-const createNewControlPath = () => {
-  svgControl.innerHTML = "";
-  const newControlPath = document.createElementNS(
-    "http://www.w3.org/2000/svg",
-    "path"
-  );
-  newControlPath.setAttributeNS(null, "id", "control-path");
-  svgControl.appendChild(newControlPath);
 };
 
-/// //////
-dropZone((result) => {
-  svgString = result;
-  createNewControlPath();
-  init();
-});
+// Keeps control points and lines the same size on screen at any zoom.
+const updateHandleSizes = () => {
+  const matrix = svgControl.getScreenCTM();
+  if (!matrix || !matrix.a) return;
+  handleScale = 1 / matrix.a;
+  svgControl.style.setProperty('--line-width', `${handleScale}px`);
+  if (mesh) positionHandles();
+};
 
-/// ////
-document.addEventListener("wheel", function (e) {
-  const controlPath = document.getElementById("control-path");
-  if (e.deltaY > 0) {
-    zoomElement.style.transform = `scale(${(zoom += 0.02)})`;
-    controlPath.style.strokeWidth = `${1 / zoom}px`;
-    // console.log(svgControl.querySelectorAll('circle'));
-  } else if (zoomElement.getBoundingClientRect().width >= 30) {
-    zoomElement.style.transform = `scale(${(zoom -= 0.02)})`;
-    controlPath.style.strokeWidth = `${1 / zoom}px`;
-  }
-  draggableControlPonts.map((i) => {
-    if (i.getBoundingClientRect().height > 6) {
-      i.setAttribute("r", 6 / zoom);
-    }
+const redraw = () => {
+  frame = null;
+  applyMesh(warp, mesh);
+  const paths = meshPaths(mesh);
+  controlPath.setAttribute('d', paths.outline);
+  meshLines.setAttribute('d', paths.inner);
+  positionHandles();
+};
+
+// Drag events can fire faster than the screen refreshes, so warp at most
+// once per frame.
+const scheduleRedraw = () => {
+  if (frame === null) frame = requestAnimationFrame(redraw);
+};
+
+const setWarped = (warped) => {
+  isWarped = warped;
+  actions.reset.disabled = !warped;
+};
+
+/// /////////////////////////////////////////////////////////////////
+/// ///////////////////////// CONTROL POINTS ////////////////////////
+/// /////////////////////////////////////////////////////////////////
+
+// Client coordinates -> SVG units.
+const toSVGPoint = (e) => new DOMPoint(e.clientX, e.clientY)
+  .matrixTransform(svgControl.getScreenCTM().inverse());
+
+const svgChild = (parent, tag, attributes) => {
+  const child = document.createElementNS(SVG_NS, tag);
+  Object.entries(attributes).forEach(([name, value]) => child.setAttribute(name, value));
+  parent.appendChild(child);
+  return child;
+};
+
+const createControlPoints = () => {
+  controlPoints.replaceChildren();
+  mesh.points.forEach((point, i) => {
+    const handle = svgChild(controlPoints, 'g', {
+      class: 'control-point',
+      'data-no-pan': '',
+      'data-index': i,
+    });
+    svgChild(handle, 'circle', { class: 'control-point-hit', r: HANDLE_HIT_RADIUS });
+    svgChild(handle, 'path', { class: 'control-point-thumb', d: HANDLE_OCTAGON });
+    svgChild(handle, 'path', { class: 'control-point-cross', d: HANDLE_CROSS });
   });
+  updateHandleSizes();
+};
+
+controlPoints.addEventListener('pointerdown', (e) => {
+  const handle = e.target.closest('.control-point');
+  if (!handle || e.button !== 0) return;
+  e.preventDefault();
+
+  const index = Number(handle.dataset.index);
+  const start = toSVGPoint(e);
+  const [startX, startY] = mesh.points[index];
+  try {
+    handle.setPointerCapture(e.pointerId);
+  } catch (err) {
+    // The pointer is already gone; the drag just ends early.
+  }
+  handle.classList.add('dragging');
+  svgControl.classList.add('dragging');
+
+  const move = (event) => {
+    const point = toSVGPoint(event);
+    let dx = point.x - start.x;
+    let dy = point.y - start.y;
+    // Shift keeps the point on a straight horizontal or vertical line.
+    if (event.shiftKey) {
+      if (Math.abs(dx) > Math.abs(dy)) dy = 0;
+      else dx = 0;
+    }
+    mesh.points[index] = [startX + dx, startY + dy];
+    if (!isWarped) setWarped(true);
+    scheduleRedraw();
+  };
+
+  const end = () => {
+    handle.classList.remove('dragging');
+    svgControl.classList.remove('dragging');
+    handle.removeEventListener('pointermove', move);
+    handle.removeEventListener('pointerup', end);
+    handle.removeEventListener('pointercancel', end);
+  };
+
+  handle.addEventListener('pointermove', move);
+  handle.addEventListener('pointerup', end);
+  handle.addEventListener('pointercancel', end);
 });
 
-/// //////
-actions.meshComplexity.addEventListener(
-  "change",
-  (e) => {
-    complexityLevel = e.target.value;
-    createNewControlPath();
-    init();
-  },
-  false
-);
+/// /////////////////////////////////////////////////////////////////
+/// //////////////////////////// LOADING ////////////////////////////
+/// /////////////////////////////////////////////////////////////////
 
-/// /////
-actions.showOriginalBox.addEventListener(
-  "change",
-  () => {
-    svgControl.classList.toggle("show");
-    app.classList.toggle("checkerboard-pattern");
-  },
-  false
-);
+// Attributes of the original <svg> that only describe its size or place.
+const SIZE_ATTRIBUTES = ['id', 'width', 'height', 'x', 'y', 'viewBox', 'preserveAspectRatio'];
 
-// /////
-actions.meshInterpolation.addEventListener(
-  "change",
-  (e) => {
-    interpolationLevel = iterpritateSmoothness(e.target.value);
-    createNewControlPath();
-    init();
-  },
-  false
-);
+// Puts the source SVG on the canvas, unwarped.
+const renderSource = () => {
+  const { root, viewBox: vb } = source;
 
-// Initial calling
+  Array.from(svgElement.attributes).forEach(({ name }) => {
+    if (name !== 'id') svgElement.removeAttribute(name);
+  });
+  Array.from(root.attributes).forEach(({ name, value }) => {
+    if (!SIZE_ATTRIBUTES.includes(name)) svgElement.setAttribute(name, value);
+  });
+
+  const viewBox = `${vb.x} ${vb.y} ${vb.width} ${vb.height}`;
+  const aspect = root.getAttribute('preserveAspectRatio') || 'xMidYMid meet';
+  [svgElement, svgControl].forEach((svg) => {
+    svg.setAttribute('viewBox', viewBox);
+    svg.setAttribute('preserveAspectRatio', aspect);
+  });
+
+  svgElement.replaceChildren(
+    ...Array.from(root.childNodes).map((node) => document.importNode(node, true)),
+  );
+  svgContainer.style.width = `${source.width}px`;
+  svgContainer.style.height = `${source.height}px`;
+};
+
+// Builds the warp for the current source and settings. Pass `points` to
+// keep a warp the user already made (when only smoothness changed).
+const buildWarp = (points = null) => {
+  renderSource();
+
+  const scale = unitsPerPixel();
+  const { viewBox: vb } = source;
+
+  shapesToPaths(svgElement);
+  const closed = closedSubpaths(svgElement);
+  warp = new Warp(svgElement);
+  keepClosedPaths(warp, closed);
+  warp.interpolate(smoothness().segment * scale);
+
+  mesh = createMesh(vb.x, vb.y, vb.width, vb.height, complexity(), CONTROL_BUFFER * scale);
+  bindMesh(warp, mesh);
+
+  if (points && points.length === mesh.points.length) {
+    mesh.points = points;
+  } else {
+    setWarped(false);
+  }
+
+  createControlPoints();
+  redraw();
+};
+
+// Shows a new SVG. Returns false if the text isn't a usable SVG.
+const loadSVG = (text, name = null) => {
+  let parsed;
+  try {
+    parsed = parseSVG(text);
+  } catch (err) {
+    return false;
+  }
+  source = { ...parsed, text, name };
+  buildWarp();
+  panZoom.fit(source.width, source.height);
+  return true;
+};
+
+const resetWarp = () => {
+  mesh.points = restingPoints(mesh);
+  setWarped(false);
+  redraw();
+};
+
+// A first warp for the sample, so the page doesn't open on a flat drawing.
+const warpSample = () => {
+  const { cols, rows } = mesh;
+  const height = mesh.cellHeight * rows;
+  const width = mesh.cellWidth * cols;
+  mesh.points = mesh.points.map(([x, y], i) => {
+    const c = i % (cols + 1);
+    const r = Math.floor(i / (cols + 1));
+    const across = c / cols; // 0..1, left to right
+    const down = r / rows; // 0..1, top to bottom
+    // Arch the middle up, and pinch the top in a little.
+    const lift = Math.sin(across * Math.PI) * height * 0.28;
+    const pinch = (0.5 - across) * width * 0.12 * (1 - down);
+    return [x + pinch, y - lift];
+  });
+  setWarped(true);
+  redraw();
+};
+
+/// /////////////////////////////////////////////////////////////////
+/// //////////////////////////// CANVAS /////////////////////////////
+/// /////////////////////////////////////////////////////////////////
+
+// The canvas pans only when dragged outside the warped outline.
+const isOutsideShape = (clientX, clientY) => {
+  const matrix = controlPath.getScreenCTM();
+  if (!matrix || !controlPath.getAttribute('d')) return true;
+  const point = new DOMPoint(clientX, clientY).matrixTransform(matrix.inverse());
+  return !controlPath.isPointInFill(point);
+};
+
+// With a panel open, the left column is covered; otherwise just the
+// toolbar along the bottom.
+const actionsPanel = document.querySelector('.actions');
+const panelInsets = () => {
+  const box = app.getBoundingClientRect();
+  const panel = actionsPanel.getBoundingClientRect();
+  if (actionsPanel.querySelector('.content-block:not(.hide)')) {
+    return { left: panel.right - box.left };
+  }
+  return { bottom: box.bottom - panel.top };
+};
+
+const panZoom = createPanZoom({
+  wrapper: app,
+  content: scaleWrap,
+  canPanAt: isOutsideShape,
+  onChange: updateHandleSizes,
+  getInsets: panelInsets,
+});
+
+/// /////////////////////////////////////////////////////////////////
+/// /////////////////////////// CONTROLS ////////////////////////////
+/// /////////////////////////////////////////////////////////////////
+
+const showSettingValues = () => {
+  const cells = complexity() + 1;
+  actions.meshComplexityValue.textContent = `${cells}×${cells}`;
+  actions.meshInterpolationValue.textContent = smoothness().name;
+  actions.interpolationWarning.hidden = smoothness().segment > 30;
+};
+
+dropZone((text, name) => {
+  if (!loadSVG(text, name)) {
+    // eslint-disable-next-line no-alert
+    alert("This file couldn't be opened. Make sure it's an SVG.");
+  }
+});
+
+// A new grid size starts a fresh warp.
+actions.meshComplexity.addEventListener('input', () => {
+  showSettingValues();
+  buildWarp();
+});
+
+// Smoothness only re-splits the drawing, so keep the warp.
+actions.meshInterpolation.addEventListener('input', () => {
+  showSettingValues();
+  buildWarp(mesh.points);
+});
+
+actions.showOriginalBox.addEventListener('change', () => {
+  svgControl.classList.toggle('show', actions.showOriginalBox.checked);
+  app.classList.toggle('checkerboard-pattern', actions.showOriginalBox.checked);
+});
+
+actions.reset.addEventListener('click', resetWarp);
+actions.version.textContent = `v${__VERSION__}`;
+
+/// /////////////////////////////////////////////////////////////////
+/// ///////////////////////////// START /////////////////////////////
+/// /////////////////////////////////////////////////////////////////
+
+loader();
 changeTheme();
-moveCanvas(svgContainer);
-saveResult(document.getElementById("save-result-btn"), svgElement);
 toggleControls();
-init(true);
+saveResult(actions.save, svgElement, () => source);
+showSettingValues();
+loadSVG(testSVG, 'warp-svg');
+warpSample();
+
 console.log(`
              ▄              ▄
            ▌▒█           ▄▀▒▌

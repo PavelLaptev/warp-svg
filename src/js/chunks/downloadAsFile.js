@@ -1,10 +1,10 @@
-const downloadAsFile = (content, filename, contentType) => {
-  if (!contentType) contentType = 'application/octet-stream';
+const downloadAsFile = (content, filename, contentType = 'application/octet-stream') => {
   const a = document.createElement('a');
-  const blob = new Blob([content], { type: contentType });
-  a.href = window.URL.createObjectURL(blob);
+  const url = URL.createObjectURL(new Blob([content], { type: contentType }));
+  a.href = url;
   a.download = filename;
   a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
 };
 
 export default downloadAsFile;

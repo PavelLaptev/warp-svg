@@ -2,7 +2,7 @@ const changeTheme = () => {
   const app = document.getElementById('app');
   const swither = document.getElementById('switch-theme');
 
-  swither.addEventListener('change', (e) => {
+  swither.addEventListener('change', () => {
     app.classList.toggle('dark-theme');
   });
 };

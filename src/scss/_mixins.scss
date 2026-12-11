@@ -44,25 +44,28 @@
   }
 }
 
-@mixin btn-mixin($font-clr, $bck-clr, $hover-bck-clr) {
+@mixin btn-base {
   cursor: pointer;
   user-select: none;
+  display: inline-flex;
+  align-items: center;
+  height: 48px;
+  padding: 0 18px;
+  border: var(--border-width) solid;
   font-family: "IBM Plex Mono", monospace;
   font-size: 15px;
   text-transform: uppercase;
-  padding: 0 16px;
-  height: 54px;
-  background: $bck-clr;
-  color: $font-clr;
-  transition: all 0.05s ease-in-out;
+  white-space: nowrap;
+  transition: background 0.05s ease-in-out, color 0.05s ease-in-out;
   &:focus {
     outline: none;
   }
-  &:hover {
-    background: $hover-bck-clr !important;
-    color: var(--main-clr) !important;
-    svg {
-      fill: var(--main-clr) !important;
-    }
+  &:focus-visible {
+    outline: var(--border-width) solid var(--accent-clr);
+    outline-offset: 2px;
+  }
+  &:disabled {
+    cursor: default;
+    opacity: 0.35;
   }
 }

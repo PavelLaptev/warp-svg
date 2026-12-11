@@ -5,9 +5,29 @@
   --background-clr: white;
   --text-clr-light: white;
   --text-clr-dark: #111;
-  --btn-border-clr: var(--main-clr);
   --active-drag-clr: #f45;
   --checker-rect: rgba(0, 0, 0, 0.1);
+
+  // Same in both themes.
+  --accent-clr: #35ffce;
+
+  // Buttons
+  --btn-bg: white;
+  --btn-text-clr: #111;
+  --btn-border-clr: #111;
+  --btn-hover-bg: #111;
+  --btn-hover-text: #35ffce;
+  --accent-border-clr: #111;
+
+  // Canvas: mesh lines and control points
+  --mesh-outline-clr: rgba(0, 0, 0, 0.35);
+  --mesh-line-clr: rgba(0, 0, 0, 0.18);
+  --handle-fill: white;
+  --handle-cross: #111;
+  --handle-hover-fill: #111;
+  --handle-hover-cross: white;
+  --handle-active-fill: #35ffce;
+  --handle-active-cross: #111;
 }
 
 .dark-theme {
@@ -16,6 +36,19 @@
   --background-clr: rgb(34, 34, 34);
   --text-clr-light: #111;
   --text-clr-dark: white;
-  --btn-border-clr: white;
   --checker-rect: rgba(255, 255, 255, 0.1);
+
+  --btn-bg: rgb(34, 34, 34);
+  --btn-text-clr: white;
+  --btn-border-clr: white;
+  --btn-hover-bg: white;
+  --btn-hover-text: #111;
+  --accent-border-clr: #35ffce;
+
+  --mesh-outline-clr: rgba(255, 255, 255, 0.4);
+  --mesh-line-clr: rgba(255, 255, 255, 0.2);
+  --handle-fill: rgb(34, 34, 34);
+  --handle-cross: white;
+  --handle-hover-fill: white;
+  --handle-hover-cross: #111;
 }

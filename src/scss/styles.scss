@@ -10,6 +10,9 @@
 @import url("https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&display=swap");
 
 #app {
+  position: relative;
+  overflow: hidden;
+  touch-action: none;
   display: flex;
   flex-direction: column;
   height: 100vh;

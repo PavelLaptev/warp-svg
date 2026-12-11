@@ -7,7 +7,10 @@
   left: 20px;
   display: flex;
   flex-direction: column;
-  max-width: 380px;
+  align-items: flex-start;
+  // On short windows the open panels scroll instead of running off the top.
+  max-height: calc(100vh - 40px);
+  overflow-y: auto;
   a {
     color: var(--main-clr);
   }
@@ -15,10 +18,20 @@
 
 .content-block {
   @include content-block;
+  width: 380px;
+  max-width: calc(100vw - 40px);
 }
 
+// Panel toggles | edit | file actions
 .action-buttons {
   display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.btn-group {
+  display: flex;
+  gap: 8px;
 }
 
 .close-btn {
@@ -47,22 +60,29 @@
   }
 }
 
-#show-settings {
-  margin-right: 8px;
-}
-
 #show-info {
   text-transform: lowercase;
-  margin-right: 8px;
+  font-size: 18px;
 }
 
-#save-result-btn {
-  margin-right: 8px;
+.version {
+  font-size: 12px;
+  color: var(--text-clr-dark);
+  opacity: 0.4;
+  user-select: none;
 }
 
-#load-svg-btn {
-  margin-right: 8px;
+.range-selector .value {
+  float: right;
+  color: var(--main-clr);
 }
+
+.warning {
+  font-size: 12px;
+  opacity: 0.6;
+  margin: 12px 0 0 !important;
+}
+
 
 #load-svg-input {
   display: none;
@@ -248,40 +268,45 @@
   }
 }
 
+.primary-btn,
+.secondary-btn {
+  @include btn-base;
+}
+
+// The main action: filled with the accent colour.
 .primary-btn {
-  @include btn-mixin(var(--secondary-clr), white, var(--secondary-clr));
-  border: var(--border-width) solid var(--secondary-clr);
+  background: var(--accent-clr);
+  border-color: var(--accent-border-clr);
   color: #111;
-  &.active {
-    background: var(--main-clr);
-    border: var(--border-width) solid var(--main-clr);
-    color: var(--text-clr-dark);
-    &:hover {
-      background: var(--main-clr) !important;
-      border: var(--border-width) solid var(--text-clr-dark) !important;
-      color: var(--secondary-clr) !important;
-    }
+  &:hover:not(:disabled) {
+    background: var(--btn-hover-bg);
+    border-color: var(--btn-hover-bg);
+    color: var(--accent-clr);
   }
 }
 
 .secondary-btn {
-  @include btn-mixin(var(--secondary-clr), white, var(--secondary-clr));
-  border: var(--border-width) solid var(--main-clr);
-  color: #111;
-  &.active {
-    background: var(--main-clr);
-    border: var(--border-width) solid var(--main-clr);
-    color: var(--text-clr-dark);
-    > svg {
-      fill: var(--text-clr-dark);
-    }
-    &:hover {
-      background: var(--main-clr) !important;
-      border: var(--border-width) solid var(--text-clr-dark) !important;
-      color: var(--secondary-clr) !important;
-      > svg {
-        fill: var(--text-clr-dark) !important;
-      }
-    }
+  background: var(--btn-bg);
+  border-color: var(--btn-border-clr);
+  color: var(--btn-text-clr);
+  svg {
+    fill: currentColor;
   }
+  &:hover:not(:disabled) {
+    background: var(--btn-hover-bg);
+    border-color: var(--btn-hover-bg);
+    color: var(--btn-hover-text);
+  }
+  // A panel toggle that's switched on.
+  &.active {
+    background: var(--accent-clr);
+    border-color: var(--accent-border-clr);
+    color: #111;
+  }
+}
+
+.icon-btn {
+  width: 48px;
+  padding: 0;
+  justify-content: center;
 }

@@ -10,38 +10,81 @@
 }
 
 #svg-control {
+  --line-width: 1px;
   width: 100%;
   height: 100%;
   overflow: visible;
   position: absolute;
-  &:hover {
-    #control-path {
-      stroke: var(--active-drag-clr);
-      opacity: 0.6;
-    }
-    .control-point {
-      opacity: 1;
-      fill: var(--active-drag-clr);
-    }
-  }
   &.show {
     outline: 1px solid var(--checker-rect);
   }
+  // Keep the move cursor while dragging, even off the point.
+  &.dragging {
+    cursor: move;
+  }
 }
 
+// Centred in #app; panZoom.js moves and scales it.
 #scale-wrap {
-  margin: auto;
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  will-change: transform;
+}
+
+#control-path,
+#mesh-lines {
+  fill: none;
+  stroke-width: var(--line-width);
+  pointer-events: none;
 }
 
 #control-path {
-  fill: none;
-  stroke: var(--text-clr-dark);
-  // stroke-width: 1px;
-  opacity: 0.15;
+  stroke: var(--mesh-outline-clr);
 }
 
+#mesh-lines {
+  stroke: var(--mesh-line-clr);
+  stroke-dasharray: calc(var(--line-width) * 4) calc(var(--line-width) * 4);
+}
+
+// Drawn in screen pixels; index.js scales each one to cancel the zoom.
 .control-point {
-  opacity: 1;
-  fill: var(--secondary-clr);
-  // stroke-width: 2px;
+  cursor: move;
+  &-hit {
+    fill: transparent;
+  }
+  &-thumb {
+    fill: var(--handle-fill);
+    stroke: var(--handle-cross);
+    stroke-width: 1.5;
+    transition: fill 0.1s ease-in-out;
+  }
+  &-cross {
+    fill: none;
+    stroke: var(--handle-cross);
+    stroke-width: 1.5;
+    stroke-linecap: square;
+    transition: stroke 0.1s ease-in-out;
+  }
+  // Only the point under the pointer lights up, and not while another
+  // point is being dragged.
+  #svg-control:not(.dragging) &:hover {
+    .control-point-thumb {
+      fill: var(--handle-hover-fill);
+    }
+    .control-point-cross {
+      stroke: var(--handle-hover-cross);
+    }
+  }
+  &.dragging {
+    .control-point-thumb {
+      fill: var(--handle-active-fill);
+      stroke: var(--handle-active-cross);
+    }
+    .control-point-cross {
+      stroke: var(--handle-active-cross);
+    }
+  }
 }
